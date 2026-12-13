@@ -3,6 +3,8 @@ import json
 import datetime
 import asyncio
 import telebot
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import edge_tts
 from google import genai
 from google.genai import types
@@ -183,3 +185,35 @@ def handle_text(message):
 ...
 print("J.A.R.V.I.S. Cloud Telegram Bridge is live!")
 bot.infinity_polling()
+# 7. Background HTTP Trigger for iOS Shortcuts
+def send_morning_briefing():
+    print("Morning Briefing triggered via Shortcut!")
+    bot.send_chat_action(MY_TELEGRAM_ID, "record_voice")
+    briefing_prompt = (
+        "Give me a concise, energetic morning briefing in character as J.A.R.V.I.S. "
+        "Include: 1) Current weather and today's forecast for Ames, Iowa, "
+        "2) Top 3 major news headlines right now, and "
+        "3) My upcoming events on Google Calendar for today."
+    )
+    reply = ask_jarvis(briefing_prompt)
+    bot.send_message(MY_TELEGRAM_ID, reply)
+    
+    voice_file = "morning_briefing.mp3"
+    asyncio.run(_make_voice_note(reply, voice_file))
+    with open(voice_file, "rb") as audio:
+        bot.send_voice(MY_TELEGRAM_ID, audio)
+
+class TriggerHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        secret = os.environ.get("BRIEFING_SECRET", "jarvis-wake")
+        if self.path == f"/{secret}":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"Briefing triggered!")
+            threading.Thread(target=send_morning_briefing).start()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+port = int(os.environ.get("PORT", 8080))
+threading.Thread(target=lambda: HTTPServer(("0.0.0.0", port), TriggerHandler).serve_forever(), daemon=True).start()
