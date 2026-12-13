@@ -182,7 +182,6 @@ def handle_briefing(message):
 
 @bot.message_handler(content_types=["text"])
 def handle_text(message):
-...
 print("J.A.R.V.I.S. Cloud Telegram Bridge is live!")
 bot.infinity_polling()
 # 7. Background HTTP Trigger for iOS Shortcuts
