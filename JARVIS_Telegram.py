@@ -157,32 +157,29 @@ def ask_jarvis(user_prompt: str, audio_bytes: bytes = None) -> str:
     return reply_text
 
 # 6. Telegram Message & Voice Handlers
-@bot.message_handler(content_types=["text"])
-def handle_text(message):
+@bot.message_handler(commands=["briefing"])
+def handle_briefing(message):
     if message.from_user.id != MY_TELEGRAM_ID:
         return
-    print(f"Phone/Telegram (Text): {message.text}")
-    bot.send_chat_action(message.chat.id, "typing")
-    reply = ask_jarvis(message.text)
-    bot.reply_to(message, reply)
-
-@bot.message_handler(content_types=["voice"])
-def handle_voice(message):
-    if message.from_user.id != MY_TELEGRAM_ID:
-        return
-    print("Phone/Telegram (Voice Note received)...")
+    print("Morning Briefing triggered!")
     bot.send_chat_action(message.chat.id, "record_voice")
     
-    file_info = bot.get_file(message.voice.file_id)
-    downloaded_audio = bot.download_file(file_info.file_path)
-    
-    reply = ask_jarvis("", audio_bytes=downloaded_audio)
+    briefing_prompt = (
+        "Give me a concise, energetic morning briefing in character as J.A.R.V.I.S. "
+        "Include: 1) Current weather and today's forecast for Ames, Iowa, "
+        "2) Top 3 major news headlines right now, and "
+        "3) My upcoming events on Google Calendar for today."
+    )
+    reply = ask_jarvis(briefing_prompt)
     bot.reply_to(message, reply)
     
-    voice_file = "telegram_reply.mp3"
+    voice_file = "morning_briefing.mp3"
     asyncio.run(_make_voice_note(reply, voice_file))
     with open(voice_file, "rb") as audio:
         bot.send_voice(message.chat.id, audio)
 
+@bot.message_handler(content_types=["text"])
+def handle_text(message):
+...
 print("J.A.R.V.I.S. Cloud Telegram Bridge is live!")
 bot.infinity_polling()
