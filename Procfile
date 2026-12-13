@@ -1,1 +1,1 @@
-worker: python JARVIS_TELEGRAM.py
+worker: python JARVIS_Telegram.py
