@@ -1,0 +1,6 @@
+google-genai
+ddgs
+google-auth-oauthlib
+google-api-python-client
+pyTelegramBotAPI
+edge-tts

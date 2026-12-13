@@ -1,0 +1,1 @@
+worker: python JARVIS_TELEGRAM.py
