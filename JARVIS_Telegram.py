@@ -182,8 +182,36 @@ def handle_briefing(message):
 
 @bot.message_handler(content_types=["text"])
 def handle_text(message):
-print("J.A.R.V.I.S. Cloud Telegram Bridge is live!")
-bot.infinity_polling()
+    if message.from_user.id != MY_TELEGRAM_ID:
+        return
+    print(f"Phone/Telegram (Text): {message.text}")
+    bot.send_chat_action(message.chat.id, "typing")
+    reply = ask_jarvis(message.text)
+    bot.reply_to(message, reply)
+
+    voice_file = "telegram_reply.mp3"
+    asyncio.run(_make_voice_note(reply, voice_file))
+    with open(voice_file, "rb") as audio:
+        bot.send_voice(message.chat.id, audio)
+
+@bot.message_handler(content_types=["voice"])
+def handle_voice(message):
+    if message.from_user.id != MY_TELEGRAM_ID:
+        return
+    print("Phone/Telegram (Voice Note received)...")
+    bot.send_chat_action(message.chat.id, "record_voice")
+
+    file_info = bot.get_file(message.voice.file_id)
+    downloaded_audio = bot.download_file(file_info.file_path)
+
+    reply = ask_jarvis("", audio_bytes=downloaded_audio)
+    bot.reply_to(message, reply)
+
+    voice_file = "telegram_reply.mp3"
+    asyncio.run(_make_voice_note(reply, voice_file))
+    with open(voice_file, "rb") as audio:
+        bot.send_voice(message.chat.id, audio)
+
 # 7. Background HTTP Trigger for iOS Shortcuts
 def send_morning_briefing():
     print("Morning Briefing triggered via Shortcut!")
@@ -196,7 +224,7 @@ def send_morning_briefing():
     )
     reply = ask_jarvis(briefing_prompt)
     bot.send_message(MY_TELEGRAM_ID, reply)
-    
+
     voice_file = "morning_briefing.mp3"
     asyncio.run(_make_voice_note(reply, voice_file))
     with open(voice_file, "rb") as audio:
@@ -216,3 +244,6 @@ class TriggerHandler(BaseHTTPRequestHandler):
 
 port = int(os.environ.get("PORT", 8080))
 threading.Thread(target=lambda: HTTPServer(("0.0.0.0", port), TriggerHandler).serve_forever(), daemon=True).start()
+
+print("J.A.R.V.I.S. Cloud Telegram Bridge is live!")
+bot.infinity_polling()
