@@ -5,6 +5,7 @@ import asyncio
 import telebot
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import urllib.parse
 import edge_tts
 from google import genai
 from google.genai import types
@@ -232,12 +233,43 @@ def send_morning_briefing():
 
 class TriggerHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
         secret = os.environ.get("BRIEFING_SECRET", "jarvis-wake")
-        if self.path == f"/{secret}":
+
+        if parsed.path == f"/{secret}":
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"Briefing triggered!")
             threading.Thread(target=send_morning_briefing).start()
+
+        elif parsed.path == "/ask":
+            params = urllib.parse.parse_qs(parsed.query)
+            if params.get("key", [""])[0] != secret:
+                self.send_response(403)
+                self.end_headers()
+                return
+
+            user_prompt = params.get("q", [""])[0].strip()
+            if not user_prompt:
+                self.send_response(400)
+                self.end_headers()
+                return
+
+            print(f"Back-Tap Voice Query: {user_prompt}")
+            reply = ask_jarvis(user_prompt)
+
+            voice_file = "quick_reply.mp3"
+            asyncio.run(_make_voice_note(reply, voice_file))
+
+            with open(voice_file, "rb") as audio:
+                audio_bytes = audio.read()
+
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(len(audio_bytes)))
+            self.end_headers()
+            self.wfile.write(audio_bytes)
+
         else:
             self.send_response(404)
             self.end_headers()
