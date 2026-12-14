@@ -1,5 +1,7 @@
 import os
+import re
 import json
+import base64
 import datetime
 import asyncio
 import telebot
@@ -53,7 +55,6 @@ calendar_service = get_calendar_service()
 # 3. Jarvis's Tools
 def get_current_datetime() -> str:
     """Returns the current local date, day of the week, and time (US Central Time)."""
-    # Use UTC-6 / Central Time offset for cloud servers running in UTC
     central_tz = datetime.timezone(datetime.timedelta(hours=-6))
     now = datetime.datetime.now(central_tz)
     return now.strftime("%A, %B %d, %Y at %I:%M %p (UTC offset: -0600)")
@@ -118,7 +119,7 @@ def save_memory(history_list):
 VOICE = "en-GB-RyanNeural"
 
 async def _make_voice_note(text: str, filename: str):
-    clean_text = text.replace("*", "").replace("#", "")
+    clean_text = re.sub(r"\[ACTION:.*?\]", "", text).replace("*", "").replace("#", "").strip()
     communicate = edge_tts.Communicate(clean_text, VOICE, rate="+5%")
     await communicate.save(filename)
 
@@ -147,7 +148,12 @@ def ask_jarvis(user_prompt: str, audio_bytes: bytes = None) -> str:
                 "Before scheduling any calendar event or reminder, ALWAYS call get_current_datetime first "
                 "so you calculate the exact date and timezone offset accurately. "
                 "If no end time is given, default to 1 hour after start_iso (or 15 minutes for a reminder). "
-                "Use get_news or search_web for current news, live facts, or weather."
+                "Use get_news or search_web for current news, live facts, or weather. "
+                "If the user asks you to open a desktop application on their computer, append "
+                "[ACTION:OPEN_APP:<AppName>] at the very end of your response (e.g. [ACTION:OPEN_APP:Photoshop] or [ACTION:OPEN_APP:Rhino]). "
+                "If the user asks you to open a website or browser tab, append "
+                "[ACTION:OPEN_URL:<FullURL>] at the very end of your response (e.g. [ACTION:OPEN_URL:https://youtube.com]). "
+                "Only include an [ACTION:...] tag when explicitly asked to open an app or webpage."
             ),
             tools=[get_current_datetime, add_calendar_event, list_upcoming_events, search_web, get_news],
         )
@@ -174,7 +180,8 @@ def handle_briefing(message):
         "3) My upcoming events on Google Calendar for today."
     )
     reply = ask_jarvis(briefing_prompt)
-    bot.reply_to(message, reply)
+    clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+    bot.reply_to(message, clean_reply)
     
     voice_file = "morning_briefing.mp3"
     asyncio.run(_make_voice_note(reply, voice_file))
@@ -188,7 +195,8 @@ def handle_text(message):
     print(f"Phone/Telegram (Text): {message.text}")
     bot.send_chat_action(message.chat.id, "typing")
     reply = ask_jarvis(message.text)
-    bot.reply_to(message, reply)
+    clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+    bot.reply_to(message, clean_reply)
 
     voice_file = "telegram_reply.mp3"
     asyncio.run(_make_voice_note(reply, voice_file))
@@ -206,14 +214,15 @@ def handle_voice(message):
     downloaded_audio = bot.download_file(file_info.file_path)
 
     reply = ask_jarvis("", audio_bytes=downloaded_audio)
-    bot.reply_to(message, reply)
+    clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+    bot.reply_to(message, clean_reply)
 
     voice_file = "telegram_reply.mp3"
     asyncio.run(_make_voice_note(reply, voice_file))
     with open(voice_file, "rb") as audio:
         bot.send_voice(message.chat.id, audio)
 
-# 7. Background HTTP Trigger for iOS Shortcuts
+# 7. Background HTTP Trigger for iOS Shortcuts & Laptop Client
 def send_morning_briefing():
     print("Morning Briefing triggered via Shortcut!")
     bot.send_chat_action(MY_TELEGRAM_ID, "record_voice")
@@ -224,7 +233,8 @@ def send_morning_briefing():
         "3) My upcoming events on Google Calendar for today."
     )
     reply = ask_jarvis(briefing_prompt)
-    bot.send_message(MY_TELEGRAM_ID, reply)
+    clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+    bot.send_message(MY_TELEGRAM_ID, clean_reply)
 
     voice_file = "morning_briefing.mp3"
     asyncio.run(_make_voice_note(reply, voice_file))
@@ -255,7 +265,7 @@ class TriggerHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
 
-            print(f"Back-Tap Voice Query: {user_prompt}")
+            print(f"Voice Query: {user_prompt}")
             reply = ask_jarvis(user_prompt)
 
             voice_file = "quick_reply.mp3"
@@ -264,9 +274,12 @@ class TriggerHandler(BaseHTTPRequestHandler):
             with open(voice_file, "rb") as audio:
                 audio_bytes = audio.read()
 
+            encoded_reply = base64.b64encode(reply.encode("utf-8")).decode("ascii")
+
             self.send_response(200)
             self.send_header("Content-Type", "audio/mpeg")
             self.send_header("Content-Length", str(len(audio_bytes)))
+            self.send_header("X-Jarvis-Reply", encoded_reply)
             self.end_headers()
             self.wfile.write(audio_bytes)
 
